@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>📸 Kamera Pro - Auto Download</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body {
+      background: #0a0a0f;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      padding: 12px;
+    }
+    .camera-container {
+      max-width: 480px;
+      width: 100%;
+      background: #12121a;
+      border-radius: 44px;
+      padding: 20px 16px 24px;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.05);
+    }
+    .viewfinder {
+      position: relative;
+      border-radius: 28px;
+      overflow: hidden;
+      background: #08080c;
+      aspect-ratio: 4/3;
+      width: 100%;
+      box-shadow: inset 0 0 40px rgba(0,0,0,0.6);
+    }
+    #video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #0a0a0e;
+      transform: scaleX(-1);
+    }
+    #canvas {
+      display: none;
+    }
+    .grid-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      background-image: 
+        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 25px 25px;
+      border-radius: 28px;
+      z-index: 2;
+    }
+    .focus-ring {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 60px;
+      height: 60px;
+      transform: translate(-50%, -50%);
+      border: 2px solid rgba(0, 255, 200, 0.25);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 3;
+      box-shadow: 0 0 30px rgba(0,255,200,0.1);
+    }
+    .focus-ring::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      background: rgba(0, 255, 200, 0.5);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 15px #00ffc8;
+    }
+    .flash-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: white;
+      border-radius: 28px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.15s;
+    }
+    .flash-overlay.active {
+      opacity: 0.8;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .controls-row {
+      display: flex;
+      width: 100%;
+      gap: 10px;
+    }
+    .btn {
+      background: #22222e;
+      border: none;
+      border-radius: 40px;
+      padding: 12px 14px;
+      color: white;
+      font-weight: 600;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.12s;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+      border: 1px solid rgba(255,255,255,0.04);
+      flex: 1;
+    }
+    .btn:active {
+      transform: scale(0.94);
+      background: #33334a;
+    }
+    .btn-primary {
+      background: #00b8b0;
+      color: #0b0b0f;
+      font-weight: 700;
+      box-shadow: 0 4px 20px rgba(0, 200, 180, 0.25);
+      border: 1px solid rgba(0, 255, 230, 0.2);
+      flex: 2;
+    }
+    .btn-primary:active {
+      background: #00d4cc;
+    }
+    .btn-night {
+      background: #1a2a3a;
+      color: #88ddff;
+      border: 1px solid rgba(100, 200, 255, 0.15);
+    }
+    .btn-night.active {
+      background: #0a3a5a;
+      box-shadow: 0 0 20px rgba(0, 150, 255, 0.2);
+      border-color: rgba(100, 200, 255, 0.4);
+    }
+    .icon {
+      font-size: 1.3rem;
+      line-height: 1;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      color: #8a8aa0;
+      font-size: 0.75rem;
+      font-weight: 500;
+      padding: 0 4px;
+    }
+    .status-bar span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #16161e;
+      padding: 4px 14px;
+      border-radius: 30px;
+      border: 1px solid #262633;
+    }
+    .led {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #00d4aa;
+      box-shadow: 0 0 12px #00d4aa;
+      transition: 0.2s;
+    }
+    .led.off {
+      background: #4a4a5a;
+      box-shadow: none;
+    }
+    .led.downloading {
+      background: #ffaa00;
+      box-shadow: 0 0 15px #ffaa00;
+      animation: blink 0.5s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+    .slider-container {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 120px;
+    }
+    .slider-container label {
+      color: #aaa;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    input[type="range"] {
+      flex: 1;
+      height: 3px;
+      -webkit-appearance: none;
+      background: #2a2a3a;
+      border-radius: 4px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #00b8b0;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(0,200,180,0.3);
+    }
+    .exposure-value {
+      color: #ddd;
+      font-size: 0.75rem;
+      min-width: 32px;
+      text-align: center;
+      font-weight: 600;
+    }
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1a1a2e;
+      color: #fff;
+      padding: 12px 28px;
+      border-radius: 40px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1px solid rgba(0,255,200,0.2);
+      box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+      opacity: 0;
+      transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none;
+      z-index: 999;
+      backdrop-filter: blur(10px);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    @media (max-width: 480px) {
+      .camera-container { padding: 12px; }
+      .btn { padding: 10px 8px; font-size: 0.8rem; }
+      .controls-row { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<div class="camera-container">
+  <div class="viewfinder" id="viewfinder">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="grid-overlay"></div>
+    <div class="focus-ring"></div>
+    <div class="flash-overlay" id="flashOverlay"></div>
+  </div>
+
+  <div class="controls">
+    <div class="controls-row">
+      <button class="btn" id="btnFlip"><span class="icon">🔄</span> Flip</button>
+      <button class="btn btn-primary" id="btnCapture"><span class="icon">📸</span> Jepret & Download</button>
+      <button class="btn" id="btnReset"><span class="icon">⟳</span> Reset</button>
+    </div>
+    <div class="controls-row">
+      <button class="btn btn-night" id="btnNightMode"><span class="icon">🌙</span> Malam</button>
+      <div class="slider-container">
+        <label>☀️</label>
+        <input type="range" id="exposureSlider" min="-2.0" max="2.0" step="0.1" value="0.0">
+        <span class="exposure-value" id="exposureDisplay">0.0</span>
+      </div>
+      <button class="btn" id="btnAutoExposure" style="flex:0.6;"><span class="icon">⚡</span> Auto</button>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span><span class="led" id="ledStatus"></span> <span id="statusText">SIAP</span></span>
+    <span id="modeInfo">📷 Siang</span>
+    <span id="resInfo">4:3</span>
+  </div>
+</div>
+
+<script>
+  (function() {
+    'use strict';
+
+    // DOM refs
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const btnCapture = document.getElementById('btnCapture');
+    const btnFlip = document.getElementById('btnFlip');
+    const btnReset = document.getElementById('btnReset');
+    const btnNightMode = document.getElementById('btnNightMode');
+    const btnAutoExposure = document.getElementById('btnAutoExposure');
+    const exposureSlider = document.getElementById('exposureSlider');
+    const exposureDisplay = document.getElementById('exposureDisplay');
+    const flashOverlay = document.getElementById('flashOverlay');
+    const ledStatus = document.getElementById('ledStatus');
+    const statusText = document.getElementById('statusText');
+    const modeInfo = document.getElementById('modeInfo');
+    const toast = document.getElementById('toast');
+
+    // State
+    let stream = null;
+    let facingMode = 'environment';
+    let isStreaming = false;
+    let nightMode = false;
+    let exposureCompensation = 0.0;
+    let isAutoExposure = true;
+    let isProcessing = false;
+
+    // ---- Toast notification ----
+    let toastTimeout = null;
+    function showToast(msg, duration = 2000) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('show');
+      }, duration);
+    }
+
+    // ---- UI helpers ----
+    function setStatus(teks, isReady = true) {
+      statusText.textContent = teks;
+      if (isReady) {
+        ledStatus.className = 'led';
+      } else {
+        ledStatus.className = 'led off';
+      }
+    }
+
+    function setDownloading(status) {
+      if (status) {
+        ledStatus.className = 'led downloading';
+        statusText.textContent = '📥 MENGUNDUH...';
+      } else {
+        ledStatus.className = 'led';
+        statusText.textContent = 'SIAP';
+      }
+    }
+
+    function showFlash() {
+      flashOverlay.classList.add('active');
+      setTimeout(() => flashOverlay.classList.remove('active'), 180);
+    }
+
+    function updateModeInfo() {
+      if (nightMode) {
+        modeInfo.textContent = '🌙 Mode Malam';
+        btnNightMode.classList.add('active');
+      } else {
+        modeInfo.textContent = '☀️ Mode Siang';
+        btnNightMode.classList.remove('active');
+      }
+    }
+
+    // ---- stop stream ----
+    function stopStream() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      isStreaming = false;
+    }
+
+    // ---- mulai kamera ----
+    async function startCamera(facing = facingMode) {
+      try {
+        stopStream();
+
+        let constraints = {
+          video: {
+            facingMode: facing,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30 }
+          },
+          audio: false
+        };
+
+        if (nightMode) {
+          constraints.video = {
+            ...constraints.video,
+            exposureMode: 'manual',
+            exposureTime: { ideal: 1/15 },
+            iso: { ideal: 800 },
+            brightness: { ideal: 0.2 }
+          };
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = stream;
+        await video.play();
+        isStreaming = true;
+        video.style.display = 'block';
+        setStatus('SIAP', true);
+        updateModeInfo();
+        return true;
+      } catch (err) {
+        console.error('Gagal akses kamera:', err);
+        setStatus('ERROR: ' + err.message, false);
+        isStreaming = false;
+        return false;
+      }
+    }
+
+    // ---- CAPTURE & DOWNLOAD LANGSUNG ----
+    function captureAndDownload() {
+      if (!isStreaming || isProcessing) {
+        if (!isStreaming) {
+          showToast('⚠️ Kamera belum siap!', 1500);
+        }
+        return;
+      }
+
+      isProcessing = true;
+      setDownloading(true);
+      showToast('📸 Mengambil foto...', 800);
+
+      // Ambil dimensi maksimal
+      const vw = video.videoWidth || 1920;
+      const vh = video.videoHeight || 1080;
+      
+      // Set canvas ke resolusi tinggi
+      canvas.width = vw;
+      canvas.height = vh;
+      
+      const ctx = canvas.getContext('2d');
+      
+      // Gambar video ke canvas (mirror sudah dari CSS)
+      ctx.drawImage(video, 0, 0, vw, vh);
+
+      // Terapkan kompensasi eksposur
+      if (exposureCompensation !== 0) {
+        const imageData = ctx.getImageData(0, 0, vw, vh);
+        const data = imageData.data;
+        const factor = 1 + exposureCompensation * 0.3;
+        for (let i = 0; i < data.length; i += 4) {
+          data[i] = Math.min(255, Math.max(0, data[i] * factor));
+          data[i+1] = Math.min(255, Math.max(0, data[i+1] * factor));
+          data[i+2] = Math.min(255, Math.max(0, data[i+2] * factor));
+        }
+        ctx.putImageData(imageData, 0, 0);
+      }
+
+      // Mode malam: contrast boost
+      if (nightMode) {
+        const imageData = ctx.getImageData(0, 0, vw, vh);
+        const data = imageData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          data[i] = Math.min(255, Math.max(0, (data[i] - 128) * 1.2 + 128));
+          data[i+1] = Math.min(255, Math.max(0, (data[i+1] - 128) * 1.2 + 128));
+          data[i+2] = Math.min(255, Math.max(0, (data[i+2] - 128) * 1.2 + 128));
+        }
+        ctx.putImageData(imageData, 0, 0);
+      }
+
+      // Kualitas terbaik: JPEG 100%
+      const dataUrl = canvas.toDataURL('image/jpeg', 1.0);
+
+      // --- LANGSUNG DOWNLOAD ---
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const filename = `foto_${timestamp}.jpg`;
+      
+      link.download = filename;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      // Efek visual
+      showFlash();
+      if (navigator.vibrate) navigator.vibrate(50);
+      
+      showToast(`✅ Foto tersimpan: ${filename}`, 2500);
+      setStatus('✅ TERSIMPAN', true);
+      
+      isProcessing = false;
+      setDownloading(false);
+      
+      // Kembali ke status siap setelah 2 detik
+      setTimeout(() => {
+        if (!isProcessing) {
+          setStatus('SIAP', true);
+        }
+      }, 2000);
+    }
+
+    // ---- reset ----
+    function resetCamera() {
+      if (!isStreaming) {
+        startCamera(facingMode);
+        return;
+      }
+      setStatus('Segarkan', true);
+      startCamera(facingMode);
+      showToast('🔄 Kamera direset', 1200);
+    }
+
+    // ---- flip ----
+    async function flipCamera() {
+      if (isProcessing) return;
+      await new Promise(r => setTimeout(r, 100));
+      facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+      const ok = await startCamera(facingMode);
+      if (ok) {
+        setStatus('🔄 ' + (facingMode === 'environment' ? 'Belakang' : 'Depan'), true);
+        showToast(`📷 Kamera ${facingMode === 'environment' ? 'Belakang' : 'Depan'}`, 1200);
+        setTimeout(() => setStatus('SIAP', true), 800);
+      } else {
+        facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+        await startCamera(facingMode);
+        setStatus('Gagal flip', false);
+        showToast('❌ Gagal flip kamera', 1500);
+      }
+    }
+
+    // ---- toggle night mode ----
+    async function toggleNightMode() {
+      if (isProcessing) return;
+      await new Promise(r => setTimeout(r, 100));
+      nightMode = !nightMode;
+      const ok = await startCamera(facingMode);
+      if (ok) {
+        updateModeInfo();
+        setStatus(nightMode ? '🌙 Malam' : '☀️ Siang', true);
+        showToast(nightMode ? '🌙 Mode Malam aktif' : '☀️ Mode Siang aktif', 1200);
+        setTimeout(() => setStatus('SIAP', true), 800);
+      } else {
+        nightMode = !nightMode;
+        await startCamera(facingMode);
+        setStatus('Gagal mode', false);
+        showToast('❌ Gagal ubah mode', 1500);
+      }
+    }
+
+    // ---- auto exposure ----
+    function setAutoExposure() {
+      isAutoExposure = true;
+      exposureSlider.value = '0.0';
+      exposureDisplay.textContent = '0.0';
+      exposureCompensation = 0.0;
+      setStatus('⚡ Auto', true);
+      showToast('⚡ Auto Exposure', 1000);
+      setTimeout(() => setStatus('SIAP', true), 600);
+      btnAutoExposure.style.background = '#2a3a4a';
+    }
+
+    // ---- init ----
+    async function init() {
+      facingMode = 'environment';
+      nightMode = false;
+      exposureCompensation = 0.0;
+      const started = await startCamera(facingMode);
+      if (!started) {
+        facingMode = 'user';
+        await startCamera(facingMode);
+      }
+      updateModeInfo();
+
+      // Event listeners
+      btnCapture.addEventListener('click', captureAndDownload);
+      btnReset.addEventListener('click', resetCamera);
+      btnFlip.addEventListener('click', flipCamera);
+      btnNightMode.addEventListener('click', toggleNightMode);
+      btnAutoExposure.addEventListener('click', setAutoExposure);
+
+      exposureSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        exposureDisplay.textContent = val.toFixed(1);
+        exposureCompensation = val;
+        isAutoExposure = false;
+        btnAutoExposure.style.background = '#22222e';
+        setStatus('🎚️ ' + val.toFixed(1), true);
+        setTimeout(() => setStatus('SIAP', true), 600);
+      });
+    }
+
+    // ---- visibility change ----
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+          stream = null;
+          isStreaming = false;
+          video.srcObject = null;
+        }
+      } else {
+        if (!isStreaming) {
+          startCamera(facingMode);
+        }
+      }
+    });
+
+    // ---- keyboard shortcut: Space untuk capture ----
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        captureAndDownload();
+      }
+    });
+
+    // ---- error handling ----
+    window.addEventListener('unhandledrejection', (e) => {
+      console.warn('Unhandled rejection:', e.reason);
+      showToast('⚠️ Terjadi error', 2000);
+    });
+
+    init().catch(e => {
+      console.error('Init error:', e);
+      showToast('❌ Gagal inisialisasi kamera', 3000);
+      setStatus('Gagal init', false);
+    });
+
+  })();
+</script>
+</body>
+</html>
